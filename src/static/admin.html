@@ -312,6 +312,21 @@
     <hr>
 
 
+    <h3>Default Schedules by Day of Week</h3>
+
+    <div id="weekdaySchedulesContainer"></div>
+
+    <button
+        onclick="saveWeekdaySchedules()"
+        style="background-color: #4CAF50; color: white; margin-top: 10px;"
+    >
+        Save Weekly Schedules
+    </button>
+
+
+    <hr>
+
+
     <h3>Or Create New Schedule</h3>
 
     <input
@@ -433,6 +448,102 @@
 
             </div>
         `;
+    }
+
+
+    // ---------------------------------------------------------
+    // Initialize weekday selectors
+    // ---------------------------------------------------------
+
+    const days = [
+        { id: 0, name: 'Monday' },
+        { id: 1, name: 'Tuesday' },
+        { id: 2, name: 'Wednesday' },
+        { id: 3, name: 'Thursday' },
+        { id: 4, name: 'Friday' },
+        { id: 5, name: 'Saturday' },
+        { id: 6, name: 'Sunday' }
+    ];
+
+    const weekdayContainer = document.getElementById('weekdaySchedulesContainer');
+    if (weekdayContainer) {
+        days.forEach(day => {
+            weekdayContainer.innerHTML += `
+                <div class="setting-row" style="display: flex; align-items: center; gap: 15px;">
+                    <label style="width: 100px; margin-bottom: 0;">${day.name}:</label>
+                    <select class="weekday-select" data-day="${day.id}" style="flex-grow: 1; padding: 8px;">
+                        <option value="">-- Default / None --</option>
+                    </select>
+                </div>
+            `;
+        });
+    }
+
+    let cachedSchedules = [];
+
+    function populateWeekdayDropdowns() {
+        const selects = document.querySelectorAll('.weekday-select');
+        selects.forEach(select => {
+            const currentVal = select.value;
+            select.innerHTML = '<option value="">-- Default / None --</option>';
+            cachedSchedules.forEach(s => {
+                select.innerHTML += `
+                    <option value="${s.id}">
+                        ${s.name}
+                    </option>
+                `;
+            });
+            select.value = currentVal;
+        });
+    }
+
+    function loadWeekdaySchedules() {
+        fetch('/api/admin/weekday_schedules')
+            .then(res => res.json())
+            .then(data => {
+                const selects = document.querySelectorAll('.weekday-select');
+                selects.forEach(select => {
+                    const dayId = select.getAttribute('data-day');
+                    if (data[dayId] !== undefined && data[dayId] !== null) {
+                        select.value = data[dayId];
+                    } else {
+                        select.value = '';
+                    }
+                });
+            })
+            .catch(err => {
+                console.error('Error loading weekday schedules:', err);
+            });
+    }
+
+    function saveWeekdaySchedules() {
+        const schedulesMap = {};
+        const selects = document.querySelectorAll('.weekday-select');
+        selects.forEach(select => {
+            const dayId = select.getAttribute('data-day');
+            const val = select.value;
+            schedulesMap[dayId] = val ? parseInt(val, 10) : null;
+        });
+
+        fetch('/api/admin/weekday_schedules', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(schedulesMap)
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                alert("Weekly schedules saved successfully!");
+            } else {
+                alert("Unable to save weekly schedules.");
+            }
+        })
+        .catch(err => {
+            console.error('Error saving weekday schedules:', err);
+            alert("Error saving weekly schedules.");
+        });
     }
 
 
@@ -565,6 +676,7 @@
             })
             .then(schedules => {
 
+                cachedSchedules = schedules;
                 const select =
                     document.getElementById(
                         'scheduleSelect'
@@ -582,6 +694,9 @@
                     `;
 
                 });
+
+                populateWeekdayDropdowns();
+                loadWeekdaySchedules();
 
             })
             .catch(err => {
