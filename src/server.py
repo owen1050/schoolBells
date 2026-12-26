@@ -94,6 +94,25 @@ def manage_schedules():
 
 
 # ---------------------------------------------------------
+# WEEKDAY SCHEDULES
+# ---------------------------------------------------------
+
+@app.route('/api/admin/weekday_schedules', methods=['GET', 'POST'])
+def manage_weekday_schedules():
+    school_id = session.get('admin_school_id')
+
+    if not school_id:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    if request.method == 'GET':
+        return jsonify(db.get_weekday_schedules(school_id))
+
+    data = request.json or {}
+    db.update_weekday_schedules(school_id, data)
+    return jsonify({"success": True})
+
+
+# ---------------------------------------------------------
 # BELL OFFSET
 # ---------------------------------------------------------
 

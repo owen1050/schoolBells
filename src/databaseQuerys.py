@@ -53,6 +53,15 @@ def init_db():
             )
         ''')
 
+        c.execute('''
+            CREATE TABLE IF NOT EXISTS weekday_schedules (
+                school_id INTEGER,
+                day_of_week INTEGER,
+                schedule_id INTEGER,
+                PRIMARY KEY(school_id, day_of_week)
+            )
+        ''')
+
         # ---------------------------------------------------------
         # Database migrations
         # ---------------------------------------------------------
@@ -192,7 +201,9 @@ def update_school_offset(school_id, offset_seconds):
 
 
 def get_todays_schedule(school_id):
-    today_str = date.today().isoformat()
+    today = date.today()
+    today_str = today.isoformat()
+    day_of_week = today.weekday()
 
     with get_connection() as conn:
 
@@ -206,22 +217,39 @@ def get_todays_schedule(school_id):
             (school_id, today_str)
         ).fetchone()
 
-        if not active:
-            # Fallback to the first schedule
-            active = conn.execute(
+        schedule_id = None
+        if active:
+            schedule_id = active['schedule_id']
+        else:
+            # Check weekday default schedule
+            weekday_sched = conn.execute(
                 '''
-                SELECT id AS schedule_id
-                FROM schedules
-                WHERE school_id = ?
-                LIMIT 1
+                SELECT schedule_id
+                FROM weekday_schedules
+                WHERE school_id = ? AND day_of_week = ?
                 ''',
-                (school_id,)
+                (school_id, day_of_week)
             ).fetchone()
 
-            if not active:
-                return None
+            if weekday_sched and weekday_sched['schedule_id']:
+                schedule_id = weekday_sched['schedule_id']
+            else:
+                # Fallback to the first schedule
+                fallback = conn.execute(
+                    '''
+                    SELECT id AS schedule_id
+                    FROM schedules
+                    WHERE school_id = ?
+                    LIMIT 1
+                    ''',
+                    (school_id,)
+                ).fetchone()
 
-        schedule_id = active['schedule_id']
+                if fallback:
+                    schedule_id = fallback['schedule_id']
+
+        if not schedule_id:
+            return None
 
         schedule_info = conn.execute(
             '''
@@ -231,6 +259,9 @@ def get_todays_schedule(school_id):
             ''',
             (schedule_id,)
         ).fetchone()
+
+        if not schedule_info:
+            return None
 
         periods = conn.execute(
             '''
@@ -255,6 +286,42 @@ def get_todays_schedule(school_id):
             "default_border_color": school_theme["border_color"],
             "periods": [dict(p) for p in periods]
         }
+
+
+def get_weekday_schedules(school_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            '''
+            SELECT day_of_week, schedule_id
+            FROM weekday_schedules
+            WHERE school_id = ?
+            ''',
+            (school_id,)
+        ).fetchall()
+        return {row['day_of_week']: row['schedule_id'] for row in rows}
+
+
+def update_weekday_schedules(school_id, schedules_map):
+    with get_connection() as conn:
+        for day_of_week, schedule_id in schedules_map.items():
+            if schedule_id is not None and schedule_id != '':
+                conn.execute(
+                    '''
+                    REPLACE INTO weekday_schedules
+                    (school_id, day_of_week, schedule_id)
+                    VALUES (?, ?, ?)
+                    ''',
+                    (school_id, int(day_of_week), int(schedule_id))
+                )
+            else:
+                conn.execute(
+                    '''
+                    DELETE FROM weekday_schedules
+                    WHERE school_id = ? AND day_of_week = ?
+                    ''',
+                    (school_id, int(day_of_week))
+                )
+        conn.commit()
 
 
 def get_school_schedules(school_id):
